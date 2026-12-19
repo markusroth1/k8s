@@ -1,0 +1,17 @@
+# Service "headlamp" (Port 80 -> Container 4466) wird vom Helm-Chart angelegt,
+# Release-Name = Application-Name = headlamp.
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: headlamp
+  namespace: {{ hl_namespace }}
+spec:
+  entryPoints: [websecure]
+  routes:
+    - match: Host(`{{ hl_host }}`)
+      kind: Rule
+      services:
+        - name: headlamp
+          port: 80
+  tls:
+    secretName: headlamp-tls

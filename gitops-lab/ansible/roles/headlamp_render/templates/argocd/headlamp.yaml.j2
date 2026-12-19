@@ -1,0 +1,48 @@
+# Liegt in {{ hl_argocd_apps_dir }}/ und wird damit von "argocd-applicatons" automatisch gefunden.
+# Wave 0: Namespace, Plugin-ConfigMap, Zertifikat, IngressRoute, RBAC
+# Wave 1: Headlamp-Chart (der Pod braucht die ConfigMap beim Start)
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: headlamp-config
+  namespace: argocd
+  annotations: { argocd.argoproj.io/sync-wave: "0" }
+spec:
+  project: default
+  source:
+    repoURL: {{ hl_forgejo_url }}/{{ hl_forgejo_org }}/{{ hl_repo_names.clusters }}.git
+    targetRevision: {{ hl_git_branch }}
+    path: {{ hl_clusters_prefix }}headlamp
+  destination: { server: https://kubernetes.default.svc, namespace: {{ hl_namespace }} }
+  syncPolicy:
+    automated: { prune: true, selfHeal: true }
+    syncOptions: [CreateNamespace=true, SkipDryRunOnMissingResource=true]
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: headlamp
+  namespace: argocd
+  annotations: { argocd.argoproj.io/sync-wave: "1" }
+spec:
+  project: default
+  source:
+    repoURL: {{ hl_chart_repo }}
+    chart: headlamp
+    targetRevision: {{ hl_chart_version }}
+    helm:
+      valuesObject:
+        config:
+          pluginsDir: {{ hl_plugin_dir }}
+        volumes:
+          - name: plugin-{{ hl_plugin_name }}
+            configMap:
+              name: headlamp-plugin-{{ hl_plugin_name }}
+        volumeMounts:
+          - name: plugin-{{ hl_plugin_name }}
+            mountPath: {{ hl_plugin_dir }}/{{ hl_plugin_name }}
+            readOnly: true
+  destination: { server: https://kubernetes.default.svc, namespace: {{ hl_namespace }} }
+  syncPolicy:
+    automated: { prune: true, selfHeal: true }
+    syncOptions: [CreateNamespace=true]

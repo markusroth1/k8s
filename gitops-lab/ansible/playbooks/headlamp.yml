@@ -1,0 +1,10 @@
+---
+# Rendert Headlamp (Application, Plugin-ConfigMap, Zertifikat, IngressRoute) in die Git-Ordner.
+# Voraussetzung: playbooks/sso.yml lief schon (Git-Repos + Remote vorhanden).
+- name: Headlamp-Manifeste rendern
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  become: false          # ansible.cfg hat become = True; sonst gehören die Dateien root
+  roles:
+    - headlamp_render

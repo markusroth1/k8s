@@ -1,0 +1,12 @@
+# Theme-Plugin "{{ hl_plugin_name }}" (gebaut aus plugin-src/). Wird unter
+# {{ hl_plugin_dir }}/{{ hl_plugin_name }} in den Headlamp-Pod eingehängt.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: headlamp-plugin-{{ hl_plugin_name }}
+  namespace: {{ hl_namespace }}
+data:
+  main.js: |
+{{ lookup('file', 'headlamp-plugin/main.js') | indent(4, true) }}
+  package.json: |
+{{ lookup('file', 'headlamp-plugin/package.json') | indent(4, true) }}

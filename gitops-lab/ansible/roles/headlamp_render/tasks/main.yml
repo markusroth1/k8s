@@ -1,0 +1,75 @@
+---
+- name: Domain prüfen
+  ansible.builtin.assert:
+    that:
+      - lab_domain is defined
+      - lab_domain is match('^[a-zA-Z0-9]([a-zA-Z0-9.-]*[a-zA-Z0-9])?$')
+    fail_msg: "lab_domain fehlt oder ist ungültig (hosts.ini [all:vars])."
+    quiet: true
+
+- name: Zielverzeichnisse anlegen
+  ansible.builtin.file:
+    path: "{{ (hl_repo_dirs[item.repo] ~ '/' ~ item.dest) | dirname }}"
+    state: directory
+    mode: "0755"
+  loop: "{{ hl_templates }}"
+  loop_control: { label: "{{ item.dest }}" }
+
+- name: Manifeste rendern
+  ansible.builtin.template:
+    src: "{{ item.src }}"
+    dest: "{{ hl_repo_dirs[item.repo] }}/{{ item.dest }}"
+    mode: "0644"
+  loop: "{{ hl_templates }}"
+  loop_control: { label: "{{ item.repo }}:{{ item.dest }}" }
+
+- name: Git-Status der Ordner prüfen
+  ansible.builtin.stat:
+    path: "{{ item.value }}/.git"
+  loop: "{{ hl_repo_dirs | dict2items }}"
+  register: hl_repo_stat
+
+- name: Hinweis zu Ordnern ohne Git
+  ansible.builtin.debug:
+    msg: "{{ item.item.value }} ist kein Git-Repo (zuerst playbooks/sso.yml ausführen). Dateien wurden nur geschrieben."
+  loop: "{{ hl_repo_stat.results }}"
+  loop_control: { label: "{{ item.item.key }}" }
+  when: not item.stat.exists
+
+- name: Git-fähige Repos ermitteln
+  ansible.builtin.set_fact:
+    hl_git_repos: "{{ hl_repo_stat.results | selectattr('stat.exists') | map(attribute='item.key') | list }}"
+
+- name: Änderungen je Repo committen
+  ansible.builtin.shell: |
+    set -e
+    git add -- {{ hl_templates | selectattr('repo', 'equalto', item) | map(attribute='dest') | map('quote') | join(' ') }}
+    if git diff --cached --quiet; then
+      echo nochange
+    else
+      git -c user.name={{ hl_git_author_name | quote }} -c user.email={{ hl_git_author_email | quote }} \
+        commit -q -m "Headlamp für {{ hl_host }} rendern (Ansible headlamp_render)"
+      echo committed
+    fi
+  args:
+    chdir: "{{ hl_repo_dirs[item] }}"
+  register: hl_commit
+  changed_when: "'committed' in hl_commit.stdout"
+  loop: "{{ hl_git_repos }}"
+  when: hl_git_commit | bool
+
+- name: Repos nach Forgejo pushen
+  ansible.builtin.command:
+    cmd: "git push -q -u origin HEAD:{{ hl_git_branch }}"
+    chdir: "{{ hl_repo_dirs[item] }}"
+  environment:
+    GIT_TERMINAL_PROMPT: "0"
+    GIT_CONFIG_COUNT: "1"
+    GIT_CONFIG_KEY_0: http.extraHeader
+    GIT_CONFIG_VALUE_0: "Authorization: Basic {{ (hl_git_user ~ ':' ~ hl_git_password) | b64encode }}"
+  loop: "{{ hl_git_repos }}"
+  register: hl_push
+  failed_when: hl_push.rc != 0
+  changed_when: true
+  when: hl_git_push | bool and hl_git_commit | bool
+  no_log: "{{ hl_push_no_log | default(true) }}"

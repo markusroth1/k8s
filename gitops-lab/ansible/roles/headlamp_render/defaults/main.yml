@@ -1,0 +1,50 @@
+---
+# lab_domain kommt wie bei sso_render aus dem Inventar (OpenTofu -> hosts.ini).
+
+# --- Forgejo / Git (gleiche Werte wie sso_render, hier unabhängig überschreibbar)
+hl_forgejo_inventory_host: git-01
+hl_forgejo_url: "http://{{ hostvars[hl_forgejo_inventory_host]['ansible_host'] }}:3000"
+hl_forgejo_org: gitops
+hl_git_branch: main
+hl_repo_names:
+  clusters: 03_clusters
+  argocd: 04_argocd
+hl_workdir: "{{ playbook_dir }}/../../gitops"
+hl_git_commit: true
+hl_git_push: true
+hl_git_user: "{{ forgejo_admin_user | default('git-admin') }}"
+hl_git_password: "{{ forgejo_admin_password | default('') }}"
+hl_git_author_name: ansible
+hl_git_author_email: "ansible@{{ lab_domain }}"
+
+# --- Layout in den Repos
+hl_cluster_name: cka
+hl_clusters_prefix: "{{ hl_cluster_name }}/"
+# Verzeichnis, das die Application "argocd-applicatons" beobachtet
+hl_argocd_apps_dir: applications
+
+# --- Headlamp
+hl_namespace: headlamp
+hl_host: "headlamp.{{ lab_domain }}"
+# Chart-Version vor dem Einsatz prüfen:
+#   helm repo add headlamp https://kubernetes-sigs.github.io/headlamp/
+#   helm search repo headlamp/headlamp --versions | head
+hl_chart_repo: https://kubernetes-sigs.github.io/headlamp/
+hl_chart_version: 0.42.0
+# Theme-Plugin als ConfigMap einhängen (kein eigenes Image nötig)
+hl_plugin_name: openshift-look
+hl_plugin_dir: /headlamp/plugins
+# ServiceAccount für den Token-Login (cluster-admin, nur fürs Lab!)
+hl_admin_sa: headlamp-admin
+hl_admin_clusterrole: cluster-admin
+
+hl_repo_dirs:
+  clusters: "{{ hl_workdir }}/{{ hl_repo_names.clusters }}"
+  argocd: "{{ hl_workdir }}/{{ hl_repo_names.argocd }}"
+
+hl_templates:
+  - { src: clusters/headlamp/plugin-configmap.yaml.j2, repo: clusters, dest: "{{ hl_clusters_prefix }}headlamp/plugin-configmap.yaml" }
+  - { src: clusters/headlamp/rbac.yaml.j2,             repo: clusters, dest: "{{ hl_clusters_prefix }}headlamp/rbac.yaml" }
+  - { src: clusters/headlamp/certificate.yaml.j2,      repo: clusters, dest: "{{ hl_clusters_prefix }}headlamp/certificate.yaml" }
+  - { src: clusters/headlamp/ingressroute.yaml.j2,     repo: clusters, dest: "{{ hl_clusters_prefix }}headlamp/ingressroute.yaml" }
+  - { src: argocd/headlamp.yaml.j2,                    repo: argocd,   dest: "{{ hl_argocd_apps_dir }}/headlamp.yaml" }

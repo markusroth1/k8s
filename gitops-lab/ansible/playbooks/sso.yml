@@ -1,0 +1,13 @@
+---
+# Rendert den SSO-Stack (Keycloak, cert-manager, Ingress, ArgoCD-OIDC) mit der
+# Domain aus OpenTofu in die lokalen Git-Clones und pusht nach Forgejo.
+# Aufruf:  ansible-playbook playbooks/sso.yml
+#          ansible-playbook playbooks/sso.yml -e sso_run_bootstrap=true
+- name: SSO-Stack aus Templates rendern
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    lab_domain: "{{ hostvars[groups['controlplane'][0]]['lab_domain'] }}"
+  roles:
+    - sso_render

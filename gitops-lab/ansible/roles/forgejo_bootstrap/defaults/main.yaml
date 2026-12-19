@@ -29,3 +29,11 @@ forgejo_repositories:
   - name: "05_infrastructure"
     description: "GitOps configuration for production cluster"
     local_path: "{{ playbook_dir }}/../../gitops/05_infrastructure"
+
+# --- Git-Push der lokalen Ordner ---------------------------------------------
+# URL, unter der der Controller (Notebook) Forgejo erreicht (NICHT 127.0.0.1!)
+forgejo_push_url: "http://{{ ansible_host }}:3000"
+forgejo_default_branch: main
+forgejo_git_author_name: ansible
+forgejo_git_author_email: "ansible@{{ lab_domain | default('gitops.lab') }}"
+forgejo_git_commit_message: "Stand per Ansible forgejo_bootstrap"

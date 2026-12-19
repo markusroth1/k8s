@@ -1,0 +1,127 @@
+# Parent-Application "sso-stack" zeigt auf dieses Verzeichnis (siehe sso-stack-root.yaml).
+# Repo-URLs/Org "gitops" anpassen. Reihenfolge über sync-waves.
+# --- Wave 0: Plattform-Basis ---------------------------------------------
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: local-path-provisioner
+  namespace: argocd
+  annotations: { argocd.argoproj.io/sync-wave: "0" }
+spec:
+  project: default
+  source:
+    repoURL: {{ sso_forgejo_url }}/{{ sso_forgejo_org }}/{{ sso_repo_names.platform }}.git
+    targetRevision: {{ sso_git_branch }}
+    path: {{ sso_platform_prefix }}local-path-provisioner
+  destination: { server: https://kubernetes.default.svc, namespace: local-path-storage }
+  syncPolicy:
+    automated: { prune: true, selfHeal: true }
+    syncOptions: [CreateNamespace=true]
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: cert-manager
+  namespace: argocd
+  annotations: { argocd.argoproj.io/sync-wave: "0" }
+spec:
+  project: default
+  source:
+    repoURL: https://charts.jetstack.io
+    chart: cert-manager
+    targetRevision: {{ sso_cert_manager_version }}
+    helm:
+      valuesObject:
+        crds: { enabled: true }
+  destination: { server: https://kubernetes.default.svc, namespace: cert-manager }
+  syncPolicy:
+    automated: { prune: true, selfHeal: true }
+    syncOptions: [CreateNamespace=true, ServerSideApply=true]
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: cloudnative-pg
+  namespace: argocd
+  annotations: { argocd.argoproj.io/sync-wave: "0" }
+spec:
+  project: default
+  source:
+    repoURL: https://cloudnative-pg.github.io/charts
+    chart: cloudnative-pg
+    targetRevision: {{ sso_cnpg_chart_version }}
+  destination: { server: https://kubernetes.default.svc, namespace: cnpg-system }
+  syncPolicy:
+    automated: { prune: true, selfHeal: true }
+    syncOptions: [CreateNamespace=true, ServerSideApply=true]
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: keycloak-operator
+  namespace: argocd
+  annotations: { argocd.argoproj.io/sync-wave: "0" }
+spec:
+  project: default
+  source:
+    repoURL: {{ sso_forgejo_url }}/{{ sso_forgejo_org }}/{{ sso_repo_names.platform }}.git
+    targetRevision: {{ sso_git_branch }}
+    path: {{ sso_platform_prefix }}keycloak-operator
+  destination: { server: https://kubernetes.default.svc, namespace: keycloak }
+  syncPolicy:
+    automated: { prune: true, selfHeal: true }
+    syncOptions: [CreateNamespace=true, ServerSideApply=true]
+# --- Wave 1: Issuer ---------------------------------------------------------
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: cert-manager-config
+  namespace: argocd
+  annotations: { argocd.argoproj.io/sync-wave: "1" }
+spec:
+  project: default
+  source:
+    repoURL: {{ sso_forgejo_url }}/{{ sso_forgejo_org }}/{{ sso_repo_names.clusters }}.git
+    targetRevision: {{ sso_git_branch }}
+    path: {{ sso_clusters_prefix }}cert-manager-config
+  destination: { server: https://kubernetes.default.svc, namespace: cert-manager }
+  syncPolicy:
+    automated: { prune: true, selfHeal: true }
+    syncOptions: [SkipDryRunOnMissingResource=true]
+# --- Wave 2: Keycloak + DB ---------------------------------------------------
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: keycloak
+  namespace: argocd
+  annotations: { argocd.argoproj.io/sync-wave: "2" }
+spec:
+  project: default
+  source:
+    repoURL: {{ sso_forgejo_url }}/{{ sso_forgejo_org }}/{{ sso_repo_names.clusters }}.git
+    targetRevision: {{ sso_git_branch }}
+    path: {{ sso_clusters_prefix }}keycloak
+  destination: { server: https://kubernetes.default.svc, namespace: keycloak }
+  syncPolicy:
+    automated: { prune: true, selfHeal: true }
+    syncOptions: [CreateNamespace=true, SkipDryRunOnMissingResource=true]
+# --- Wave 3: Ingress für ArgoCD ------------------------------------------------
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: argocd-ingress
+  namespace: argocd
+  annotations: { argocd.argoproj.io/sync-wave: "3" }
+spec:
+  project: default
+  source:
+    repoURL: {{ sso_forgejo_url }}/{{ sso_forgejo_org }}/{{ sso_repo_names.clusters }}.git
+    targetRevision: {{ sso_git_branch }}
+    path: {{ sso_clusters_prefix }}argocd-ingress
+  destination: { server: https://kubernetes.default.svc, namespace: argocd }
+  syncPolicy:
+    automated: { prune: true, selfHeal: true }
+    syncOptions: [SkipDryRunOnMissingResource=true]

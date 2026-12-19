@@ -1,0 +1,69 @@
+---
+# lab_domain kommt aus dem Inventar (OpenTofu-Output -> hosts.ini [all:vars]).
+# Hier bewusst KEIN Default, damit ein fehlender Wert auffällt.
+
+# --- Forgejo / Git ----------------------------------------------------------
+# Inventarname des Forgejo-Servers (im Lab: git-01; groups['git'] enthält auch admin-01)
+sso_forgejo_inventory_host: git-01
+sso_forgejo_url: "http://{{ hostvars[sso_forgejo_inventory_host]['ansible_host'] }}:3000"
+sso_forgejo_org: gitops
+sso_git_branch: main
+sso_repo_names:
+  platform: 02_platform
+  clusters: 03_clusters
+  argocd: 04_argocd
+# Gleicher Ort wie local_path in forgejo_bootstrap: <gitops-lab>/gitops/<repo>
+sso_workdir: "{{ playbook_dir }}/../../gitops"
+sso_clone_repos: false      # true: fehlende Clones per git clone anlegen (Repos müssen in Forgejo existieren)
+sso_git_init: true          # Ordner ohne .git per git init + Remote zu Repos machen
+sso_git_commit: true
+sso_git_push: true
+# Zugangsdaten für den Push (am besten in group_vars/all.yml, per ansible-vault)
+sso_git_user: "{{ forgejo_admin_user | default('git-admin') }}"
+sso_git_password: "{{ forgejo_admin_password | default('') }}"
+sso_git_author_name: ansible
+sso_git_author_email: "ansible@{{ lab_domain }}"
+
+# --- Layout innerhalb der Repos (Präfix mit abschließendem / oder leer) ------
+sso_cluster_name: cka
+sso_platform_prefix: ""
+sso_clusters_prefix: "{{ sso_cluster_name }}/"
+sso_argocd_prefix: ""
+
+# --- Versionen (vor Nutzung gegen die Upstream-Releases prüfen) -------------
+sso_cert_manager_version: v1.21.3
+sso_cnpg_chart_version: 0.29.0
+sso_keycloak_version: 26.8.1       # Operator-Version == Keycloak-Version
+sso_local_path_version: v0.0.36
+
+# --- Cluster-Annahmen ---------------------------------------------------------
+sso_traefik_service: traefik.traefik.svc.cluster.local
+
+# --- Bootstrap-Skripte (CA, Secrets, CoreDNS) ---------------------------------
+sso_bootstrap_dir: "{{ lookup('env', 'HOME') }}/gitops-sso-bootstrap"
+sso_run_bootstrap: false    # true: Skripte direkt ausführen (kubectl + kubeconfig auf dem Host nötig)
+
+# --- Zuordnung Template -> Repo/Zielpfad --------------------------------------
+sso_repo_dirs:
+  platform: "{{ sso_workdir }}/{{ sso_repo_names.platform }}"
+  clusters: "{{ sso_workdir }}/{{ sso_repo_names.clusters }}"
+  argocd: "{{ sso_workdir }}/{{ sso_repo_names.argocd }}"
+
+sso_templates:
+  - { src: platform/local-path-provisioner/kustomization.yaml.j2, repo: platform, dest: "{{ sso_platform_prefix }}local-path-provisioner/kustomization.yaml" }
+  - { src: platform/keycloak-operator/kustomization.yaml.j2,      repo: platform, dest: "{{ sso_platform_prefix }}keycloak-operator/kustomization.yaml" }
+  - { src: clusters/cert-manager-config/clusterissuer.yaml.j2,    repo: clusters, dest: "{{ sso_clusters_prefix }}cert-manager-config/clusterissuer.yaml" }
+  - { src: clusters/keycloak/db-cluster.yaml.j2,                  repo: clusters, dest: "{{ sso_clusters_prefix }}keycloak/db-cluster.yaml" }
+  - { src: clusters/keycloak/keycloak.yaml.j2,                    repo: clusters, dest: "{{ sso_clusters_prefix }}keycloak/keycloak.yaml" }
+  - { src: clusters/keycloak/certificate.yaml.j2,                 repo: clusters, dest: "{{ sso_clusters_prefix }}keycloak/certificate.yaml" }
+  - { src: clusters/keycloak/ingressroute.yaml.j2,                repo: clusters, dest: "{{ sso_clusters_prefix }}keycloak/ingressroute.yaml" }
+  - { src: clusters/keycloak/realm-lab.yaml.j2,                   repo: clusters, dest: "{{ sso_clusters_prefix }}keycloak/realm-lab.yaml" }
+  - { src: clusters/argocd-ingress/certificate.yaml.j2,           repo: clusters, dest: "{{ sso_clusters_prefix }}argocd-ingress/certificate.yaml" }
+  - { src: clusters/argocd-ingress/ingressroute.yaml.j2,          repo: clusters, dest: "{{ sso_clusters_prefix }}argocd-ingress/ingressroute.yaml" }
+  - { src: argocd/sso-stack/applications.yaml.j2,                 repo: argocd,   dest: "{{ sso_argocd_prefix }}sso-stack/applications.yaml" }
+- { src: argocd/sso-stack-root.yaml.j2, repo: argocd, dest: "{{ sso_argocd_prefix }}applications/sso-stack-root.yaml" }
+
+sso_bootstrap_scripts:
+  - 00-lab-ca.sh
+  - 01-secrets.sh
+  - 02-coredns-rewrite.sh

@@ -1,0 +1,16 @@
+# Einmalig anwenden: kubectl apply -f 04_argocd/sso-stack-root.yaml
+# (oder in deine bestehende App-of-Apps einhängen)
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: sso-stack
+  namespace: argocd
+spec:
+  project: default
+  source:
+    repoURL: {{ sso_forgejo_url }}/{{ sso_forgejo_org }}/{{ sso_repo_names.argocd }}.git
+    targetRevision: {{ sso_git_branch }}
+    path: {{ sso_argocd_prefix }}sso-stack
+  destination: { server: https://kubernetes.default.svc, namespace: argocd }
+  syncPolicy:
+    automated: { prune: true, selfHeal: true }

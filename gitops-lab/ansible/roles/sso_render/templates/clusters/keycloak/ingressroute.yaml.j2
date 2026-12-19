@@ -1,0 +1,15 @@
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: keycloak
+  namespace: keycloak
+spec:
+  entryPoints: [websecure]    # Name des TLS-Entrypoints in deinem Traefik prüfen
+  routes:
+    - match: Host(`keycloak.{{ lab_domain }}`)
+      kind: Rule
+      services:
+        - name: keycloak-service   # vom Operator erzeugt
+          port: 8080
+  tls:
+    secretName: keycloak-tls

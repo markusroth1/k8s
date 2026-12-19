@@ -1,0 +1,47 @@
+#!/usr/bin/env bash
+# Erzeugt einmalig die Lab-CA (Key bleibt AUSSERHALB von Git), legt das Secret
+# "lab-ca" im Cluster an und erzeugt 04_argocd/argocd-oidc-values.yaml
+# (enthält nur das öffentliche CA-Zertifikat; Ausgabe neben diesem Skript).
+set -euo pipefail
+HERE=$(cd "$(dirname "$0")" && pwd)
+WORK=${WORK:-$HOME/.gitops-lab-ca}
+mkdir -p "$WORK"; chmod 700 "$WORK"
+if [ ! -f "$WORK/ca.key" ]; then
+  openssl ecparam -name prime256v1 -genkey -noout -out "$WORK/ca.key"
+  openssl req -x509 -new -key "$WORK/ca.key" -sha256 -days 3650 \
+    -subj "/CN={{ lab_domain }} Lab CA/O=gitops-lab" \
+    -addext "basicConstraints=critical,CA:TRUE" \
+    -addext "keyUsage=critical,keyCertSign,cRLSign" -out "$WORK/ca.crt"
+  chmod 600 "$WORK/ca.key"
+fi
+kubectl create namespace cert-manager --dry-run=client -o yaml | kubectl apply -f -
+kubectl -n cert-manager create secret tls lab-ca --cert="$WORK/ca.crt" --key="$WORK/ca.key" \
+  --dry-run=client -o yaml | kubectl apply -f -
+
+CERT_INDENTED=$(sed 's/^/        /' "$WORK/ca.crt")
+cat > "$HERE/argocd-oidc-values.yaml" <<VALUES
+# Helm-Values-Snippet für die argo-cd Application (SSO via Keycloak)
+configs:
+  cm:
+    url: https://argocd.{{ lab_domain }}
+    oidc.config: |
+      name: Keycloak
+      issuer: https://keycloak.{{ lab_domain }}/realms/lab
+      clientID: argocd
+      clientSecret: \$argocd-oidc-keycloak:clientSecret
+      requestedScopes: ["openid", "profile", "email"]
+      refreshTokenThreshold: 2m
+      rootCA: |
+${CERT_INDENTED}
+  rbac:
+    scopes: "[groups]"
+    policy.default: role:readonly
+    policy.csv: |
+      g, ArgoCDAdmins, role:admin
+VALUES
+echo "CA-Zertifikat: $WORK/ca.crt"
+echo "Values:        $HERE/argocd-oidc-values.yaml"
+echo
+echo "Auf dem Fedora-Host vertrauen:"
+echo "  sudo cp $WORK/ca.crt /etc/pki/ca-trust/source/anchors/gitops-lab-ca.crt && sudo update-ca-trust"
+echo "(Firefox nutzt ggf. einen eigenen Store -> ca.crt dort importieren)"

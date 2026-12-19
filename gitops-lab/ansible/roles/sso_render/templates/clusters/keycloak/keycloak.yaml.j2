@@ -1,0 +1,21 @@
+apiVersion: k8s.keycloak.org/v2alpha1
+kind: Keycloak
+metadata:
+  name: keycloak
+  namespace: keycloak
+spec:
+  instances: 1
+  db:
+    vendor: postgres
+    host: keycloak-db-rw
+    database: keycloak
+    usernameSecret: { name: keycloak-db-app, key: username }
+    passwordSecret: { name: keycloak-db-app, key: password }
+  http:
+    httpEnabled: true         # TLS endet an Traefik
+  hostname:
+    hostname: keycloak.{{ lab_domain }}
+  proxy:
+    headers: xforwarded
+  ingress:
+    enabled: false            # Routing macht die Traefik-IngressRoute

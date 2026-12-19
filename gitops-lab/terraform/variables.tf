@@ -82,3 +82,9 @@ variable "vms" {
     }
   }
 }
+
+variable "domain" {
+  description = "DNS-Domain des Labs. Einzige Quelle: libvirt-Netz, VM-FQDNs und Ansible (lab_domain) nutzen sie."
+  type        = string
+  default     = "gitops.lab"
+}

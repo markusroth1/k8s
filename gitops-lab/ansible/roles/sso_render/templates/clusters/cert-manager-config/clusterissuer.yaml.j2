@@ -1,0 +1,9 @@
+# Das Secret "lab-ca" (Namespace cert-manager) wird NICHT aus Git geladen,
+# sondern von bootstrap/00-lab-ca.sh angelegt.
+apiVersion: cert-manager.io/v1
+kind: ClusterIssuer
+metadata:
+  name: lab-ca
+spec:
+  ca:
+    secretName: lab-ca

@@ -1,0 +1,113 @@
+---
+- name: Domain prüfen
+  ansible.builtin.assert:
+    that:
+      - lab_domain is defined
+      - lab_domain is match('^[a-zA-Z0-9]([a-zA-Z0-9.-]*[a-zA-Z0-9])?$')
+    fail_msg: "lab_domain fehlt oder ist ungültig (OpenTofu: variable \"domain\" -> hosts.ini; ggf. tofu apply)."
+    quiet: true
+
+- name: Lokale Repo-Clones anlegen (optional)
+  ansible.builtin.git:
+    repo: "{{ sso_forgejo_url }}/{{ sso_forgejo_org }}/{{ sso_repo_names[item.key] }}.git"
+    dest: "{{ item.value }}"
+    version: "{{ sso_git_branch }}"
+    update: false
+  loop: "{{ sso_repo_dirs | dict2items }}"
+  when: sso_clone_repos | bool
+
+- name: Zielverzeichnisse anlegen
+  ansible.builtin.file:
+    path: "{{ (sso_repo_dirs[item.repo] ~ '/' ~ item.dest) | dirname }}"
+    state: directory
+    mode: "0755"
+  loop: "{{ sso_templates }}"
+  loop_control: { label: "{{ item.dest }}" }
+
+- name: Manifeste rendern
+  ansible.builtin.template:
+    src: "{{ item.src }}"
+    dest: "{{ sso_repo_dirs[item.repo] }}/{{ item.dest }}"
+    mode: "0644"
+  loop: "{{ sso_templates }}"
+  loop_control: { label: "{{ item.repo }}:{{ item.dest }}" }
+
+- name: Bootstrap-Verzeichnis anlegen
+  ansible.builtin.file:
+    path: "{{ sso_bootstrap_dir }}"
+    state: directory
+    mode: "0755"
+
+- name: Bootstrap-Skripte rendern
+  ansible.builtin.template:
+    src: "bootstrap/{{ item }}.j2"
+    dest: "{{ sso_bootstrap_dir }}/{{ item }}"
+    mode: "0755"
+  loop: "{{ sso_bootstrap_scripts }}"
+
+- name: Git-Status der Ordner prüfen
+  ansible.builtin.stat:
+    path: "{{ item.value }}/.git"
+  loop: "{{ sso_repo_dirs | dict2items }}"
+  register: sso_repo_stat
+
+- name: Ordner ohne Git initialisieren und Remote setzen
+  ansible.builtin.shell: |
+    set -e
+    cd {{ item.item.value | quote }}
+    git init -q -b {{ sso_git_branch | quote }}
+    git remote add origin {{ (sso_forgejo_url ~ '/' ~ sso_forgejo_org ~ '/' ~ sso_repo_names[item.item.key] ~ '.git') | quote }}
+  loop: "{{ sso_repo_stat.results }}"
+  loop_control: { label: "{{ item.item.value }}" }
+  when: sso_git_init | bool and not item.stat.exists
+  changed_when: true
+
+- name: Git-fähige Repos ermitteln
+  ansible.builtin.set_fact:
+    sso_git_repos: >-
+      {{ (sso_repo_dirs.keys() | list) if (sso_git_init | bool)
+         else (sso_repo_stat.results | selectattr('stat.exists') | map(attribute='item.key') | list) }}
+
+- name: Hinweis zu Ordnern ohne Git
+  ansible.builtin.debug:
+    msg: "Kein Git (nur Dateien geschrieben): {{ sso_repo_dirs.keys() | difference(sso_git_repos) | list }}"
+  when: (sso_repo_dirs.keys() | difference(sso_git_repos) | list) | length > 0
+
+- name: Änderungen je Repo committen
+  ansible.builtin.shell: |
+    set -e
+    git add -- {{ sso_templates | selectattr('repo', 'equalto', item) | map(attribute='dest') | map('quote') | join(' ') }}
+    if git diff --cached --quiet; then
+      echo nochange
+    else
+      git -c user.name={{ sso_git_author_name | quote }} -c user.email={{ sso_git_author_email | quote }} \
+        commit -q -m "SSO-Stack für Domain {{ lab_domain }} rendern (Ansible sso_render)"
+      echo committed
+    fi
+  args:
+    chdir: "{{ sso_repo_dirs[item] }}"
+  register: sso_commit
+  changed_when: "'committed' in sso_commit.stdout"
+  loop: "{{ sso_git_repos }}"
+  when: sso_git_commit | bool
+
+- name: Repos nach Forgejo pushen
+  ansible.builtin.command:
+    cmd: "git push -q -u origin HEAD:{{ sso_git_branch }}"
+    chdir: "{{ sso_repo_dirs[item] }}"
+  environment:
+    GIT_TERMINAL_PROMPT: "0"
+    GIT_CONFIG_COUNT: "1"
+    GIT_CONFIG_KEY_0: http.extraHeader
+    GIT_CONFIG_VALUE_0: "Authorization: Basic {{ (sso_git_user ~ ':' ~ sso_git_password) | b64encode }}"
+  loop: "{{ sso_git_repos }}"
+  when: sso_git_push | bool and sso_git_commit | bool
+  changed_when: true
+  no_log: true
+
+- name: Bootstrap-Skripte ausführen (optional)
+  ansible.builtin.command:
+    cmd: "{{ sso_bootstrap_dir }}/{{ item }}"
+  loop: "{{ sso_bootstrap_scripts }}"
+  when: sso_run_bootstrap | bool
+  changed_when: true

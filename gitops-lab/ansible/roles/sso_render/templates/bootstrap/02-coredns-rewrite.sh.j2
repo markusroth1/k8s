@@ -1,0 +1,19 @@
+#!/usr/bin/env bash
+# Pods (ArgoCD-Server, Keycloak-Login-Flow) müssen keycloak/argocd.{{ lab_domain }} auflösen.
+# Wir biegen die Namen per CoreDNS-rewrite auf den Traefik-Service. Die kubeadm-CoreDNS-
+# ConfigMap wird bewusst NICHT von ArgoCD verwaltet.
+set -euo pipefail
+DEFAULT_SVC="{{ sso_traefik_service }}"
+TRAEFIK_SVC=${TRAEFIK_SVC:-$DEFAULT_SVC}
+TMP=$(mktemp)
+kubectl -n kube-system get cm coredns -o jsonpath='{.data.Corefile}' > "$TMP"
+if grep -q '{{ lab_domain }}' "$TMP"; then echo "rewrite bereits vorhanden"; exit 0; fi
+awk -v svc="$TRAEFIK_SVC" '
+  /kubernetes cluster.local/ && !done {
+    print "    rewrite name exact keycloak.{{ lab_domain }} " svc
+    print "    rewrite name exact argocd.{{ lab_domain }} " svc
+    done=1
+  } {print}' "$TMP" > "$TMP.new"
+kubectl -n kube-system create configmap coredns --from-file=Corefile="$TMP.new" \
+  --dry-run=client -o yaml | kubectl apply -f -
+kubectl -n kube-system rollout restart deployment coredns

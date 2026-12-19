@@ -1,6 +1,6 @@
 #cloud-config
 hostname: ${hostname}
-fqdn: ${hostname}.gitops.lab
+fqdn: ${hostname}.${domain}
 manage_etc_hosts: true
 
 users:

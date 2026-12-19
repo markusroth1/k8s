@@ -1,0 +1,57 @@
+diff -ruN a/terraform/cloud-init/user-data.yaml.tpl b/terraform/cloud-init/user-data.yaml.tpl
+--- a/terraform/cloud-init/user-data.yaml.tpl	2026-12-19 16:58:59.066054142 +0100
++++ b/terraform/cloud-init/user-data.yaml.tpl	2026-12-19 16:58:59.072152629 +0100
+@@ -1,6 +1,6 @@
+ #cloud-config
+ hostname: ${hostname}
+-fqdn: ${hostname}.gitops.lab
++fqdn: ${hostname}.${domain}
+ manage_etc_hosts: true
+ 
+ users:
+diff -ruN a/terraform/network.tf b/terraform/network.tf
+--- a/terraform/network.tf	2026-12-19 16:58:59.065991561 +0100
++++ b/terraform/network.tf	2026-12-19 16:58:59.069575502 +0100
+@@ -1,7 +1,7 @@
+ resource "libvirt_network" "gitops_lab" {
+   name      = var.network_name
+   mode      = "nat"
+-  domain    = "gitops.lab"
++  domain    = var.domain
+   addresses = [var.network_cidr]
+   autostart = true
+ 
+diff -ruN a/terraform/outputs.tf b/terraform/outputs.tf
+--- a/terraform/outputs.tf	2026-12-19 16:58:59.066073906 +0100
++++ b/terraform/outputs.tf	2026-12-19 16:58:59.073547757 +0100
+@@ -37,5 +37,6 @@
+     ansible_user=ansible
+     ansible_ssh_common_args='-o StrictHostKeyChecking=accept-new'
+     control_plane_vip=${var.control_plane_vip}
++    lab_domain=${var.domain}
+   EOT
+ }
+diff -ruN a/terraform/variables.tf b/terraform/variables.tf
+--- a/terraform/variables.tf	2026-12-19 16:58:59.065983029 +0100
++++ b/terraform/variables.tf	2026-12-19 16:58:59.067326102 +0100
+@@ -91,3 +91,9 @@
+     }
+   }
+ }
++
++variable "domain" {
++  description = "DNS-Domain des Labs. Einzige Quelle: libvirt-Netz, VM-FQDNs und Ansible (lab_domain) nutzen sie."
++  type        = string
++  default     = "gitops.lab"
++}
+diff -ruN a/terraform/vms.tf b/terraform/vms.tf
+--- a/terraform/vms.tf	2026-12-19 16:58:59.066066065 +0100
++++ b/terraform/vms.tf	2026-12-19 16:58:59.070857526 +0100
+@@ -13,6 +13,7 @@
+ 
+   user_data = templatefile("${path.module}/cloud-init/user-data.yaml.tpl", {
+     hostname   = each.key
++    domain     = var.domain
+     ssh_pubkey = trimspace(file(var.ssh_public_key))
+   })
+ 

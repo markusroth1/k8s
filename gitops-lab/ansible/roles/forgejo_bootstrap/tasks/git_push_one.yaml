@@ -1,0 +1,33 @@
+---
+- name: "{{ dir.item.name }}: init, commit, push"
+  ansible.builtin.shell: |
+    set -e
+    cd {{ dir.item.local_path | quote }}
+    [ -d .git ] || git init -q -b {{ forgejo_default_branch | quote }}
+    if git remote get-url origin >/dev/null 2>&1; then
+      git remote set-url origin {{ (forgejo_push_url ~ '/' ~ forgejo_organization ~ '/' ~ dir.item.name ~ '.git') | quote }}
+    else
+      git remote add origin {{ (forgejo_push_url ~ '/' ~ forgejo_organization ~ '/' ~ dir.item.name ~ '.git') | quote }}
+    fi
+    git add -A
+    if ! git diff --cached --quiet; then
+      git -c user.name={{ forgejo_git_author_name | quote }} -c user.email={{ forgejo_git_author_email | quote }} \
+        commit -q -m {{ forgejo_git_commit_message | quote }}
+      echo committed
+    fi
+    if ! git rev-parse --verify -q HEAD >/dev/null; then
+      echo leer
+      exit 0
+    fi
+    git push -q -u origin HEAD:{{ forgejo_default_branch | quote }} 2>&1
+    echo gepusht
+  delegate_to: localhost
+  become: false
+  register: forgejo_git_push_result
+  changed_when: "'committed' in forgejo_git_push_result.stdout"
+  environment:
+    GIT_TERMINAL_PROMPT: "0"
+    GIT_CONFIG_COUNT: "1"
+    GIT_CONFIG_KEY_0: http.extraHeader
+    GIT_CONFIG_VALUE_0: "Authorization: Basic {{ (forgejo_admin_user ~ ':' ~ forgejo_admin_password) | b64encode }}"
+  no_log: true

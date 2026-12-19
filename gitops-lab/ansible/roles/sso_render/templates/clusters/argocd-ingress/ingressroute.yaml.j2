@@ -1,0 +1,28 @@
+# argocd-server bleibt TLS-aktiv (NodePort 30443 + Forgejo-Webhook laufen weiter).
+# Traefik spricht deshalb per HTTPS zum Backend und prüft dessen
+# selbstsigniertes Zertifikat nicht.
+apiVersion: traefik.io/v1alpha1
+kind: ServersTransport
+metadata:
+  name: argocd-insecure
+  namespace: argocd
+spec:
+  insecureSkipVerify: true
+---
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: argocd
+  namespace: argocd
+spec:
+  entryPoints: [websecure]
+  routes:
+    - match: Host(`argocd.{{ lab_domain }}`)
+      kind: Rule
+      services:
+        - name: argocd-server
+          port: 443
+          scheme: https
+          serversTransport: argocd-insecure
+  tls:
+    secretName: argocd-tls

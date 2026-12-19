@@ -36,5 +36,6 @@ resource "local_file" "ansible_inventory" {
     [all:vars]
     ansible_user=ansible
     ansible_ssh_common_args='-o StrictHostKeyChecking=accept-new'
+    lab_domain=${var.domain}
   EOT
 }

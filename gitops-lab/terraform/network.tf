@@ -1,7 +1,7 @@
 resource "libvirt_network" "gitops_lab" {
   name      = var.network_name
   mode      = "nat"
-  domain    = "gitops.lab"
+  domain    = var.domain
   addresses = [var.network_cidr]
   autostart = true
 

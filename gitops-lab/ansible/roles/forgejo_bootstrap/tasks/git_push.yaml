@@ -1,0 +1,21 @@
+---
+# Läuft auf dem Controller (Notebook): lokale Ordner -> Forgejo-Repos.
+# Pro Ordner: git init (falls nötig), Remote setzen, committen, pushen.
+# Leere/fehlende Ordner werden übersprungen.
+- name: Lokale Repo-Ordner prüfen
+  ansible.builtin.stat:
+    path: "{{ item.local_path }}"
+  loop: "{{ forgejo_repositories }}"
+  loop_control:
+    label: "{{ item.name }}"
+  delegate_to: localhost
+  become: false
+  register: forgejo_local_dirs
+
+- name: Ordner nach Forgejo pushen
+  ansible.builtin.include_tasks:
+    file: git_push_one.yaml
+  loop: "{{ forgejo_local_dirs.results | selectattr('stat.exists') | selectattr('stat.isdir') | list }}"
+  loop_control:
+    loop_var: dir
+    label: "{{ dir.item.name }}"

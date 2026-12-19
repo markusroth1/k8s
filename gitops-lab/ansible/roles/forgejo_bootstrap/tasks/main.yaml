@@ -3,11 +3,9 @@
   ansible.builtin.assert:
     that:
       - forgejo_url | length > 0
-      #- forgejo_api_token | length > 0
       - forgejo_organization | length > 0
     fail_msg: >
-      forgejo_url, forgejo_api_token and forgejo_organization
-      must be configured.
+      forgejo_url and forgejo_organization must be configured.
 
 - name: Bootstrap Forgejo user
   ansible.builtin.include_tasks:
@@ -25,6 +23,7 @@
   ansible.builtin.include_tasks:
     file: repositories.yaml
 
-# - name: Push Git repositories
-#  ansible.builtin.include_tasks:
-#    file: git_push.yaml
+- name: Push local Git directories to Forgejo
+  ansible.builtin.include_tasks:
+    file: git_push.yaml
+  when: forgejo_push_local | default(true) | bool

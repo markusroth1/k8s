@@ -13,6 +13,7 @@ resource "libvirt_cloudinit_disk" "init" {
 
   user_data = templatefile("${path.module}/cloud-init/user-data.yaml.tpl", {
     hostname   = each.key
+    domain     = var.domain
     ssh_pubkey = trimspace(file(var.ssh_public_key))
   })
 

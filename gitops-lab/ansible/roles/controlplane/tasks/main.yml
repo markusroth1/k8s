@@ -1,0 +1,95 @@
+---
+- name: Pruefen ob Cluster bereits initialisiert wurde
+  stat:
+    path: /etc/kubernetes/admin.conf
+  register: kubeadm_admin_conf
+
+- name: "kubeadm-init Config rendern"
+  template:
+    src: kubeadm-init-config.yaml.j2
+    dest: /root/kubeadm-init-config.yaml
+    mode: "0600"
+ 
+- name: "kubeadm init: Control-Plane initialisieren"
+  command: >
+    kubeadm init
+    --config=/root/kubeadm-init-config.yaml
+  when: not kubeadm_admin_conf.stat.exists
+  register: kubeadm_init_result
+
+- name: .kube-Verzeichnis fuer den ansible-User anlegen
+  file:
+    path: "/home/{{ ansible_user }}/.kube"
+    state: directory
+    owner: "{{ ansible_user }}"
+    group: "{{ ansible_user }}"
+    mode: "0700"
+
+- name: kubeconfig fuer den ansible-User bereitstellen
+  copy:
+    src: /etc/kubernetes/admin.conf
+    dest: "/home/{{ ansible_user }}/.kube/config"
+    remote_src: true
+    owner: "{{ ansible_user }}"
+    group: "{{ ansible_user }}"
+    mode: "0600"
+
+- name: Pruefen ob Cilium-CLI bereits installiert ist
+  stat:
+    path: /usr/local/bin/cilium
+  register: cilium_cli_bin
+
+- name: Cilium-CLI herunterladen und installieren
+  when: not cilium_cli_bin.stat.exists
+  block:
+    - name: Aktuelle Cilium-CLI-Version ermitteln
+      uri:
+        url: https://raw.githubusercontent.com/cilium/cilium-cli/main/stable.txt
+        return_content: true
+      register: cilium_cli_version
+
+    - name: Cilium-CLI-Archiv herunterladen
+      get_url:
+        url: "https://github.com/cilium/cilium-cli/releases/download/{{ cilium_cli_version.content | trim }}/cilium-linux-amd64.tar.gz"
+        dest: /tmp/cilium-linux-amd64.tar.gz
+        mode: "0644"
+
+    - name: Cilium-CLI entpacken
+      unarchive:
+        src: /tmp/cilium-linux-amd64.tar.gz
+        dest: /usr/local/bin
+        remote_src: true
+        mode: "0755"
+
+- name: Pruefen ob Cilium im Cluster bereits installiert ist
+  command: cilium status --wait=false
+  environment:
+    KUBECONFIG: "/home/{{ ansible_user }}/.kube/config"
+  register: cilium_status
+  changed_when: false
+  failed_when: false
+  become: false
+
+- name: Cilium CNI im Cluster installieren
+  command: cilium install
+  environment:
+    KUBECONFIG: "/home/{{ ansible_user }}/.kube/config"
+  become: false
+  when: cilium_status.rc != 0
+
+#- name: kubelet-csr-approver installieren
+#  kubernetes.core.helm:
+#    name: kubelet-csr-approver
+#    chart_ref: postfinance/kubelet-csr-approver
+#    release_namespace: kube-system
+#    create_namespace: false
+# when: inventory_hostname == groups['control_plane'][0]
+  
+- name: Join-Command fuer Worker-Nodes generieren
+  command: kubeadm token create --print-join-command
+  register: kubeadm_join_command_raw
+  changed_when: false
+
+- name: Join-Command als Fact fuer die Worker-Nodes bereitstellen
+  set_fact:
+    kubeadm_join_command: "{{ kubeadm_join_command_raw.stdout }}"

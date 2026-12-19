@@ -1,0 +1,120 @@
+---
+- name: Swap deaktivieren (laufend)
+  command: swapoff -a
+  when: ansible_swaptotal_mb > 0
+  changed_when: true
+
+- name: Swap in /etc/fstab dauerhaft deaktivieren
+  replace:
+    path: /etc/fstab
+    regexp: '^([^#].*\sswap\s.*)$'
+    replace: '# \1'
+
+- name: Benoetigte Kernel-Module beim Boot laden
+  copy:
+    dest: /etc/modules-load.d/k8s.conf
+    content: |
+      overlay
+      br_netfilter
+    mode: "0644"
+
+- name: Kernel-Module sofort laden
+  modprobe:
+    name: "{{ item }}"
+    state: present
+  loop:
+    - overlay
+    - br_netfilter
+
+- name: sysctl-Parameter fuer Kubernetes-Networking setzen
+  copy:
+    dest: /etc/sysctl.d/99-kubernetes.conf
+    content: |
+      net.bridge.bridge-nf-call-iptables  = 1
+      net.bridge.bridge-nf-call-ip6tables = 1
+      net.ipv4.ip_forward                 = 1
+    mode: "0644"
+  notify: sysctl neu laden
+
+- meta: flush_handlers
+
+- name: containerd installieren
+  apt:
+    name: containerd
+    state: present
+    update_cache: true
+
+- name: Verzeichnis /etc/containerd anlegen
+  file:
+    path: /etc/containerd
+    state: directory
+    mode: "0755"
+
+- name: containerd Default-Konfiguration erzeugen
+  command: containerd config default
+  register: containerd_default_config
+  changed_when: false
+
+- name: containerd-Konfiguration schreiben
+  copy:
+    dest: /etc/containerd/config.toml
+    content: "{{ containerd_default_config.stdout }}"
+    mode: "0644"
+  notify: containerd neu starten
+
+- name: SystemdCgroup in containerd aktivieren (fuer kubelet erforderlich)
+  replace:
+    path: /etc/containerd/config.toml
+    regexp: "SystemdCgroup = false"
+    replace: "SystemdCgroup = true"
+  notify: containerd neu starten
+
+- meta: flush_handlers
+
+- name: Verzeichnis fuer apt-Keyrings anlegen
+  file:
+    path: /etc/apt/keyrings
+    state: directory
+    mode: "0755"
+
+- name: Kubernetes-Release-Key herunterladen
+  get_url:
+    url: "https://pkgs.k8s.io/core:/stable:/{{ k8s_apt_series }}/deb/Release.key"
+    dest: /tmp/k8s-release.key
+    mode: "0644"
+
+- name: Kubernetes-GPG-Key als Keyring ablegen
+  shell: |
+    set -o pipefail
+    gpg --dearmor < /tmp/k8s-release.key > /etc/apt/keyrings/kubernetes-apt-keyring.gpg
+  args:
+    creates: /etc/apt/keyrings/kubernetes-apt-keyring.gpg
+    executable: /bin/bash
+
+- name: Kubernetes apt-Repository eintragen
+  copy:
+    dest: /etc/apt/sources.list.d/kubernetes.list
+    content: "deb [signed-by=/etc/apt/keyrings/kubernetes-apt-keyring.gpg] https://pkgs.k8s.io/core:/stable:/{{ k8s_apt_series }}/deb/ /\n"
+    mode: "0644"
+
+- name: apt-Cache nach neuem Repo aktualisieren
+  apt:
+    update_cache: true
+
+- name: kubelet, kubeadm, kubectl installieren
+  apt:
+    name:
+      - "kubelet={{ k8s_package_version }}"
+      - "kubeadm={{ k8s_package_version }}"
+      - "kubectl={{ k8s_package_version }}"
+    state: present
+    allow_downgrade: true
+
+- name: Kubernetes-Pakete vor unbeabsichtigten Upgrades schuetzen
+  dpkg_selections:
+    name: "{{ item }}"
+    selection: hold
+  loop:
+    - kubelet
+    - kubeadm
+    - kubectl

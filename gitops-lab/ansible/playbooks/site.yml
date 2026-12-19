@@ -1,0 +1,37 @@
+---
+- name: Gemeinsame Basis auf allen Kubernetes-Nodes
+  hosts: k8s_cluster
+  become: true
+  roles:
+    - common
+
+- name: Control-Plane initialisieren
+  hosts: controlplane
+  become: true
+  roles:
+    - controlplane
+
+- name: Worker-Nodes dem Cluster hinzufuegen
+  hosts: workers
+  become: true
+  roles:
+    - worker
+
+- name: ArgoCD installieren
+  hosts: controlplane
+  become: true
+  roles:
+    - argocd
+
+- name: Forgejo-Git-Server installieren
+  hosts: git
+  become: true
+  roles:
+    - forgejo
+
+- name: Forgejo Bootstrap repos
+  hosts: git
+  become: true
+  gather_facts: false
+  roles:
+    - forgejo_bootstrap

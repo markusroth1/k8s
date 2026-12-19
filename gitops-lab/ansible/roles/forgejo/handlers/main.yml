@@ -1,0 +1,6 @@
+---
+- name: forgejo neu starten
+  systemd:
+    name: forgejo
+    state: restarted
+    daemon_reload: true

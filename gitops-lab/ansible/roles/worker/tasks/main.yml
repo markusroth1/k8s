@@ -1,0 +1,9 @@
+---
+- name: Pruefen ob dieser Node bereits Teil des Clusters ist
+  stat:
+    path: /etc/kubernetes/kubelet.conf
+  register: kubelet_conf
+
+- name: "kubeadm join: Node dem Cluster hinzufuegen"
+  command: "{{ hostvars[groups['controlplane'][0]]['kubeadm_join_command'] }}"
+  when: not kubelet_conf.stat.exists

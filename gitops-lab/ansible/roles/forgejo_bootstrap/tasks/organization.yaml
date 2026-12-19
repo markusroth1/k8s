@@ -1,0 +1,33 @@
+---
+- name: Check whether Forgejo organization exists
+  ansible.builtin.uri:
+    url: "{{ forgejo_url }}/api/v1/orgs/{{ forgejo_organization }}"
+    method: GET
+    headers:
+      Authorization: "token {{ forgejo_api_token }}"
+      Accept: "application/json"
+    status_code:
+      - 200
+      - 404
+    validate_certs: true
+  register: forgejo_org_check
+  no_log: true
+
+- name: Create Forgejo organization
+  ansible.builtin.uri:
+    url: "{{ forgejo_url }}/api/v1/orgs"
+    method: POST
+    headers:
+      Authorization: "token {{ forgejo_api_token }}"
+      Content-Type: "application/json"
+      Accept: "application/json"
+    body_format: json
+    body:
+      username: "{{ forgejo_organization }}"
+      visibility: "private"
+      repo_admin_change_team_access: true
+    status_code:
+      - 201
+    validate_certs: true
+  when: forgejo_org_check.status == 404
+  #no_log: true

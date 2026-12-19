@@ -1,0 +1,12 @@
+# OpenTofu / Terraform
+terraform/.terraform/
+terraform/.terraform.lock.hcl
+terraform/terraform.tfstate
+terraform/terraform.tfstate.backup
+terraform/*.tfvars
+
+# Generiertes Ansible-Inventory (wird von OpenTofu erzeugt)
+ansible/inventory/hosts.ini
+
+# Ansible
+ansible/*.retry

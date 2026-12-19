@@ -1,0 +1,30 @@
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: root
+  namespace: argocd
+  # verhindert, dass der Root selbst geloescht wird, wenn er aus dem
+  # Sync-Umfang faellt -- sinnvoller Schutz fuer die App-of-Apps-Spitze
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+
+  source:
+    # ANPASSEN: URL deines Forgejo-Repos
+    repoURL: http://192.168.100.12:3000/<USER>/gitops-lab.git
+    targetRevision: main
+    path: clusters/lab/argocd-apps
+    directory:
+      recurse: true
+
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: argocd
+
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - CreateNamespace=true

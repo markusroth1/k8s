@@ -1,0 +1,31 @@
+---
+forgejo_url: "https://forgejo.example.local"
+forgejo_admin_user: git-admin
+forgejo_admin_email: git-admin@example.local
+forgejo_admin_password: "password"
+forgejo_api_token_name: ansible-bootstrap
+forgejo_api_token: ""
+forgejo_organization: "gitops"
+forgejo_binary: /usr/local/bin/forgejo
+forgejo_config: /etc/forgejo/app.ini
+
+forgejo_repositories:
+  - name: "01_applications"
+    description: "GitOps configuration for admin cluster"
+    local_path: "{{ playbook_dir }}/../../gitops/01_applications"
+
+  - name: "02_platform"
+    description: "GitOps configuration for development cluster"
+    local_path: "{{ playbook_dir }}/../../gitops/02_platform"
+
+  - name: "03_clusters"
+    description: "GitOps configuration for test cluster"
+    local_path: "{{ playbook_dir }}/../../gitops/03_clusters"
+
+  - name: "04_argocd"
+    description: "GitOps configuration for production cluster"
+    local_path: "{{ playbook_dir }}/../../gitops/04_argocd"
+
+  - name: "05_infrastructure"
+    description: "GitOps configuration for production cluster"
+    local_path: "{{ playbook_dir }}/../../gitops/05_infrastructure"

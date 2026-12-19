@@ -1,0 +1,8 @@
+---
+- name: Bootstrap Forgejo
+  hosts: git
+  #connection: local
+  gather_facts: false
+
+  roles:
+    - role: forgejo_bootstrap

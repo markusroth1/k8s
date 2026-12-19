@@ -1,0 +1,52 @@
+---
+- name: git-Systembenutzer anlegen
+  user:
+    name: git
+    system: true
+    shell: /bin/bash
+    home: /home/git
+    create_home: true
+
+- name: Arbeitsverzeichnisse anlegen
+  file:
+    path: "{{ item }}"
+    state: directory
+    owner: git
+    group: git
+    mode: "0750"
+  loop:
+    - /var/lib/forgejo
+    - /var/lib/forgejo/repositories
+    - /etc/forgejo
+
+- name: Forgejo-Binary herunterladen
+  get_url:
+    url: "https://codeberg.org/forgejo/forgejo/releases/download/v{{ forgejo_version }}/forgejo-{{ forgejo_version }}-linux-amd64"
+    dest: /usr/local/bin/forgejo
+    mode: "0755"
+    owner: root
+    group: root
+    timeout: 120
+
+- name: app.ini bereitstellen
+  template:
+    src: app.ini.j2
+    dest: /etc/forgejo/app.ini
+    owner: git
+    group: git
+    mode: "0640"
+  notify: forgejo neu starten
+
+- name: systemd-Unit fuer Forgejo bereitstellen
+  template:
+    src: forgejo.service.j2
+    dest: /etc/systemd/system/forgejo.service
+    mode: "0644"
+  notify: forgejo neu starten
+
+- name: Forgejo-Dienst aktivieren und starten
+  systemd:
+    name: forgejo
+    daemon_reload: true
+    enabled: true
+    state: started

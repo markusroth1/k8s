@@ -1,0 +1,74 @@
+---
+- name: Helm installieren
+  ansible.builtin.unarchive:
+    src: "https://get.helm.sh/helm-v{{ helm_version }}-linux-amd64.tar.gz"
+    dest: /tmp
+    remote_src: true
+    creates: "/usr/local/bin/helm"
+
+- name: Helm Binary installieren
+  ansible.builtin.copy:
+    src: "/tmp/linux-amd64/helm"
+    dest: /usr/local/bin/helm
+    mode: "0755"
+    remote_src: true
+
+- name: argocd-CLI herunterladen (immer aktuelle Release-Version)
+  get_url:
+    url: https://github.com/argoproj/argo-cd/releases/latest/download/argocd-linux-amd64
+    dest: /usr/local/bin/argocd
+    mode: "0755"
+    owner: root
+    group: root
+
+- name: argo-helm Repository hinzufuegen
+  command: helm repo add argo https://argoproj.github.io/argo-helm
+  become: false
+  register: helm_repo_add
+  changed_when: "'already exists' not in helm_repo_add.stdout"
+
+- name: Helm-Repositories aktualisieren
+  command: helm repo update
+  become: false
+  changed_when: true
+
+- name: ArgoCD per Helm-Chart installieren
+  command: >
+    helm upgrade --install argocd argo/argo-cd
+    --namespace argocd --create-namespace
+    --set server.service.type=NodePort
+    --wait --timeout 10m
+  environment:
+    KUBECONFIG: "/home/{{ ansible_user }}/.kube/config"
+  become: false
+  register: argocd_helm_install
+  changed_when: true
+
+- name: Zugewiesenen NodePort der ArgoCD-UI ermitteln
+  command: >
+    kubectl -n argocd get svc argocd-server
+    -o jsonpath='{.spec.ports[?(@.name=="https")].nodePort}'
+  environment:
+    KUBECONFIG: "/home/{{ ansible_user }}/.kube/config"
+  become: false
+  register: argocd_nodeport
+  changed_when: false
+
+- name: Initiales Admin-Passwort auslesen
+  command: >
+    kubectl -n argocd get secret argocd-initial-admin-secret
+    -o jsonpath='{.data.password}'
+  environment:
+    KUBECONFIG: "/home/{{ ansible_user }}/.kube/config"
+  become: false
+  register: argocd_admin_secret_b64
+  changed_when: false
+  failed_when: false
+
+- name: Zugangsdaten anzeigen
+  debug:
+    msg:
+      - "ArgoCD-UI: https://{{ ansible_default_ipv4.address }}:{{ argocd_nodeport.stdout }}"
+      - "Benutzer:  admin"
+      - "Passwort:  {{ argocd_admin_secret_b64.stdout | default('') | b64decode }}"
+      - "(Secret 'argocd-initial-admin-secret' laut ArgoCD-Doku nach dem ersten Login loeschen)"

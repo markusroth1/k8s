@@ -1,0 +1,20 @@
+---
+- name: Generate Forgejo API token
+  become: true
+  ansible.builtin.command:
+    cmd: >
+      runuser -u git --preserve-environment --
+      {{ forgejo_binary }}
+      --config {{ forgejo_config }}
+      admin user generate-access-token
+      --username "{{ forgejo_admin_user }}"
+      --token-name "{{ forgejo_api_token_name }}"
+      --raw
+  register: forgejo_token_generated
+  changed_when: true
+  # no_log: true
+
+- name: Store Forgejo API token
+  ansible.builtin.set_fact:
+    forgejo_api_token: "{{ forgejo_token_generated.stdout | trim }}"
+  # no_log: true

@@ -1,0 +1,20 @@
+---
+# Kubernetes-Version (apt-Repo pkgs.k8s.io verwendet Minor-Version im Pfad)
+k8s_apt_series: "v1.36"
+k8s_package_version: "1.36.*"
+
+pod_network_cidr: "10.244.0.0/16"
+
+# Forgejo LTS-Release (Stand Sept. 2026: 15.0.x). Aktuelle Version pruefen:
+# https://codeberg.org/forgejo/forgejo/releases
+forgejo_version: "15.0.7"
+
+# Helm Installation
+helm_version: "3.19.0"
+
+# Forgejo Bootstrap with Repos
+forgejo_url: "http://127.0.0.1:3000"
+
+forgejo_api_token: ""
+
+forgejo_organization: "gitops"

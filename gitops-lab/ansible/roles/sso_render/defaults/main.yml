@@ -61,7 +61,7 @@ sso_templates:
   - { src: clusters/argocd-ingress/certificate.yaml.j2,           repo: clusters, dest: "{{ sso_clusters_prefix }}argocd-ingress/certificate.yaml" }
   - { src: clusters/argocd-ingress/ingressroute.yaml.j2,          repo: clusters, dest: "{{ sso_clusters_prefix }}argocd-ingress/ingressroute.yaml" }
   - { src: argocd/sso-stack/applications.yaml.j2,                 repo: argocd,   dest: "{{ sso_argocd_prefix }}sso-stack/applications.yaml" }
-- { src: argocd/sso-stack-root.yaml.j2, repo: argocd, dest: "{{ sso_argocd_prefix }}applications/sso-stack-root.yaml" }
+  - { src: argocd/sso-stack-root.yaml.j2, repo: argocd, dest: "{{ sso_argocd_prefix }}applications/sso-stack-root.yaml" }
 
 sso_bootstrap_scripts:
   - 00-lab-ca.sh

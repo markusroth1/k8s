@@ -1,0 +1,32 @@
+# NUR mit ai_gpu_enabled=true. Braucht eine NVIDIA-GPU in der Worker-VM (VFIO-Passthrough).
+# Der Operator installiert Treiber, Container Toolkit und Device Plugin als DaemonSets
+# und labelt die Nodes (nvidia.com/gpu). Auf Nodes ohne GPU bleibt er funktionslos.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: gpu-operator
+  namespace: argocd
+  annotations: { argocd.argoproj.io/sync-wave: "-1" }
+  finalizers: [resources-finalizer.argocd.argoproj.io]
+spec:
+  project: default
+  source:
+    repoURL: {{ ai_gpu_chart_repo }}
+    chart: gpu-operator
+    targetRevision: {{ ai_gpu_chart_version }}
+    helm:
+      valuesObject:
+        # Die Treiber-Pods brauchen einen privilegierten Namespace; NFD und Toolkit sind im Chart enthalten
+        driver:
+          enabled: true
+        toolkit:
+          enabled: true
+  destination: { server: https://kubernetes.default.svc, namespace: {{ ai_gpu_namespace }} }
+  syncPolicy:
+    automated: { prune: true, selfHeal: true }
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true
+    managedNamespaceMetadata:
+      labels:
+        pod-security.kubernetes.io/enforce: privileged

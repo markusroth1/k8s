@@ -1,0 +1,17 @@
+# Service "open-webui" legt das Helm-Chart an (fullnameOverride in ai.yaml).
+# Ollama selbst bekommt absichtlich KEINE Route: nur Open WebUI im Cluster spricht mit der API.
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: open-webui
+  namespace: {{ ai_namespace }}
+spec:
+  entryPoints: [websecure]
+  routes:
+    - match: Host(`{{ ai_webui_host }}`)
+      kind: Rule
+      services:
+        - name: open-webui
+          port: {{ ai_webui_svc_port }}
+  tls:
+    secretName: open-webui-tls

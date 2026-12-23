@@ -1,0 +1,109 @@
+---
+- name: Domain prüfen
+  ansible.builtin.assert:
+    that:
+      - lab_domain is defined
+      - lab_domain is match('^[a-zA-Z0-9]([a-zA-Z0-9.-]*[a-zA-Z0-9])?$')
+    fail_msg: "lab_domain fehlt oder ist ungültig (group_vars/all.yaml oder hosts.ini)."
+    quiet: true
+
+- name: GPU-Option ohne Hauptschalter abfangen
+  ansible.builtin.assert:
+    that: ai_enabled | bool or not (ai_gpu_enabled | bool)
+    fail_msg: "ai_gpu_enabled=true braucht ai_enabled=true."
+    quiet: true
+
+- name: Zugangsdaten für den Push prüfen
+  ansible.builtin.assert:
+    that: ai_git_password | length > 0
+    fail_msg: >-
+      forgejo_admin_password ist leer. Entweder in group_vars/all.yaml (ansible-vault) setzen
+      oder mit -e ai_git_push=false rendern und selbst pushen.
+    quiet: true
+  when: ai_git_push | bool and ai_git_commit | bool
+
+- name: Zustand anzeigen
+  ansible.builtin.debug:
+    msg: >-
+      ai_enabled={{ ai_enabled }}, ai_gpu_enabled={{ ai_gpu_enabled }}
+      ({{ 'rendere' if ai_enabled | bool else 'ENTFERNE' }} die KI-Manifeste)
+
+- name: Zielverzeichnisse anlegen
+  ansible.builtin.file:
+    path: "{{ (ai_repo_dirs[item.repo] ~ '/' ~ item.dest) | dirname }}"
+    state: directory
+    mode: "0755"
+  loop: "{{ ai_templates }}"
+  loop_control: { label: "{{ item.dest }}" }
+  when: item.enabled | bool
+
+- name: Manifeste rendern
+  ansible.builtin.template:
+    src: "{{ item.src }}"
+    dest: "{{ ai_repo_dirs[item.repo] }}/{{ item.dest }}"
+    mode: "0644"
+  loop: "{{ ai_templates }}"
+  loop_control: { label: "{{ item.repo }}:{{ item.dest }}" }
+  when: item.enabled | bool
+
+- name: Manifeste entfernen, die nicht (mehr) gewünscht sind
+  ansible.builtin.file:
+    path: "{{ ai_repo_dirs[item.repo] }}/{{ item.dest }}"
+    state: absent
+  loop: "{{ ai_templates }}"
+  loop_control: { label: "{{ item.repo }}:{{ item.dest }}" }
+  when: not (item.enabled | bool)
+
+- name: Git-Status der Ordner prüfen
+  ansible.builtin.stat:
+    path: "{{ item.value }}/.git"
+  loop: "{{ ai_repo_dirs | dict2items }}"
+  register: ai_repo_stat
+
+- name: Hinweis zu Ordnern ohne Git
+  ansible.builtin.debug:
+    msg: "{{ item.item.value }} ist kein Git-Repo (zuerst playbooks/sso.yml ausführen). Dateien wurden nur geschrieben."
+  loop: "{{ ai_repo_stat.results }}"
+  loop_control: { label: "{{ item.item.key }}" }
+  when: not item.stat.exists
+
+- name: Git-fähige Repos ermitteln
+  ansible.builtin.set_fact:
+    ai_git_repos: "{{ ai_repo_stat.results | selectattr('stat.exists') | map(attribute='item.key') | list }}"
+
+# git add -A je Pfad: erfasst neue, geänderte UND gelöschte Dateien. Pfade, die es weder
+# im Dateisystem noch im Index gibt, werden übersprungen.
+- name: Änderungen je Repo committen
+  ansible.builtin.shell: |
+    set -e
+    for p in {{ ai_templates | selectattr('repo', 'equalto', item) | map(attribute='dest') | map('quote') | join(' ') }}; do
+      git add -A -- "$p" 2>/dev/null || true
+    done
+    if git diff --cached --quiet; then
+      echo nochange
+    else
+      git -c user.name={{ ai_git_author_name | quote }} -c user.email={{ ai_git_author_email | quote }} \
+        commit -q -m "KI-Demo {{ 'rendern' if ai_enabled | bool else 'entfernen' }} (Ansible ai_render)"
+      echo committed
+    fi
+  args:
+    chdir: "{{ ai_repo_dirs[item] }}"
+  register: ai_commit
+  changed_when: "'committed' in ai_commit.stdout"
+  loop: "{{ ai_git_repos }}"
+  when: ai_git_commit | bool
+
+- name: Repos nach Forgejo pushen
+  ansible.builtin.command:
+    cmd: "git push -q -u origin HEAD:{{ ai_git_branch }}"
+    chdir: "{{ ai_repo_dirs[item] }}"
+  environment:
+    GIT_TERMINAL_PROMPT: "0"
+    GIT_CONFIG_COUNT: "1"
+    GIT_CONFIG_KEY_0: http.extraHeader
+    GIT_CONFIG_VALUE_0: "Authorization: Basic {{ (ai_git_user ~ ':' ~ ai_git_password) | b64encode }}"
+  loop: "{{ ai_git_repos }}"
+  when: ai_git_push | bool and ai_git_commit | bool
+  changed_when: true
+  # Mit -e ai_push_no_log=false sieht man die Fehlermeldung (zeigt dann auch den Auth-Header!)
+  no_log: "{{ ai_push_no_log | default(true) }}"

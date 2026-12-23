@@ -1,6 +1,6 @@
 {
   "name": "openshift-look",
-  "version": "0.1.0",
+  "version": "0.1.4",
   "description": "OpenShift-like theme and logo for the GitOps lab",
   "scripts": {
     "start": "headlamp-plugin start",

@@ -1,0 +1,108 @@
+# KI-Demo: Ollama (Modell-Server) + Open WebUI (Chat-Oberfläche).
+# Liegt in {{ ai_argocd_apps_dir }}/ und wird von "argocd-applicatons" automatisch gefunden.
+# Wave 0: Namespace, Zertifikat, IngressRoute   Wave 1: Ollama   Wave 2: Open WebUI
+# Das Finalizer-Feld sorgt dafür, dass beim Entfernen der Datei auch die Workloads verschwinden.
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: ai-config
+  namespace: argocd
+  annotations: { argocd.argoproj.io/sync-wave: "0" }
+  finalizers: [resources-finalizer.argocd.argoproj.io]
+spec:
+  project: default
+  source:
+    repoURL: {{ ai_forgejo_url }}/{{ ai_forgejo_org }}/{{ ai_repo_names.clusters }}.git
+    targetRevision: {{ ai_git_branch }}
+    path: {{ ai_clusters_prefix }}ai
+  destination: { server: https://kubernetes.default.svc, namespace: {{ ai_namespace }} }
+  syncPolicy:
+    automated: { prune: true, selfHeal: true }
+    syncOptions: [CreateNamespace=true, SkipDryRunOnMissingResource=true]
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: ollama
+  namespace: argocd
+  annotations: { argocd.argoproj.io/sync-wave: "1" }
+  finalizers: [resources-finalizer.argocd.argoproj.io]
+spec:
+  project: default
+  source:
+    repoURL: {{ ai_ollama_chart_repo }}
+    chart: ollama
+    targetRevision: {{ ai_ollama_chart_version }}
+    helm:
+      valuesObject:
+        ollama:
+          gpu:
+            enabled: {{ ai_gpu_enabled | bool | lower }}
+{% if ai_gpu_enabled | bool %}
+            type: nvidia
+            number: 1
+{% endif %}
+          models:
+            pull:
+              - {{ ai_model }}
+        extraEnv:
+          # Modell nach der letzten Anfrage im Speicher halten (sonst nach 5 Min. entladen)
+          - name: OLLAMA_KEEP_ALIVE
+            value: "{{ ai_model_keep_alive }}"
+        persistentVolume:
+          enabled: true
+          size: {{ ai_ollama_storage_size }}
+{% if ai_storage_class %}
+          storageClass: {{ ai_storage_class }}
+{% endif %}
+        resources:
+{{ ai_ollama_resources | to_nice_yaml(indent=2) | indent(10, true) }}
+  destination: { server: https://kubernetes.default.svc, namespace: {{ ai_namespace }} }
+  syncPolicy:
+    automated: { prune: true, selfHeal: true }
+    syncOptions: [CreateNamespace=true]
+---
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: open-webui
+  namespace: argocd
+  annotations: { argocd.argoproj.io/sync-wave: "2" }
+  finalizers: [resources-finalizer.argocd.argoproj.io]
+spec:
+  project: default
+  source:
+    repoURL: {{ ai_webui_chart_repo }}
+    chart: open-webui
+    targetRevision: {{ ai_webui_chart_version }}
+    helm:
+      valuesObject:
+        fullnameOverride: open-webui
+        # Ollama läuft als eigene Application; das Unterchart wird nicht gebraucht
+        ollama:
+          enabled: false
+        pipelines:
+          enabled: false
+        ollamaUrls:
+          - http://ollama.{{ ai_namespace }}.svc.cluster.local:11434
+        persistence:
+          enabled: true
+          size: {{ ai_webui_storage_size }}
+{% if ai_storage_class %}
+          storageClass: {{ ai_storage_class }}
+{% endif %}
+        # Ingress macht die Traefik-IngressRoute aus ai-config
+        ingress:
+          enabled: false
+        extraEnvVars:
+          # Muss schon beim ersten Start stimmen (siehe Open-WebUI-Doku)
+          - name: WEBUI_URL
+            value: "https://{{ ai_webui_host }}"
+          - name: WEBUI_NAME
+            value: "GitOps Lab AI"
+          - name: DEFAULT_MODELS
+            value: "{{ ai_model }}"
+  destination: { server: https://kubernetes.default.svc, namespace: {{ ai_namespace }} }
+  syncPolicy:
+    automated: { prune: true, selfHeal: true }
+    syncOptions: [CreateNamespace=true]

@@ -1,0 +1,12 @@
+---
+# Rendert die optionale KI-Demo (Ollama + Open WebUI, optional GPU Operator) in die Git-Ordner.
+# Schalter in group_vars/all.yaml:   ai_enabled: true   (und ai_gpu_enabled: true nur mit NVIDIA-GPU)
+# Mit ai_enabled: false und erneutem Lauf werden die Manifeste wieder entfernt.
+# Voraussetzung: playbooks/sso.yml lief schon (Git-Repos + Remote vorhanden).
+- name: KI-Manifeste rendern
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  become: false          # ansible.cfg hat become = True; sonst gehören die Dateien root
+  roles:
+    - ai_render

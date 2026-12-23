@@ -1,0 +1,99 @@
+import {
+  registerAppLogo,
+  registerAppTheme,
+  registerOverviewChartsProcessor,
+} from '@kinvolk/headlamp-plugin/lib';
+import { useEffect, useRef } from 'react';
+
+const GREEN = '#3E8635';
+const AMBER = '#F0AB00';
+const RED = '#C9190B';
+
+registerAppTheme({
+  name: 'Console (OpenShift-Look)',
+  base: 'light',
+  primary: '#0066CC',
+  secondary: '#151515',
+  text: { primary: '#151515' },
+  link: { color: '#0066CC' },
+  background: { default: '#F0F0F0', surface: '#FFFFFF', muted: '#E0E0E0' },
+  sidebar: {
+    background: '#212427',
+    color: '#E0E0E0',
+    selectedBackground: '#3C3F42',
+    selectedColor: '#FFFFFF',
+    actionBackground: '#3C3F42',
+  },
+  navbar: { background: '#151515', color: '#FFFFFF' },
+  radius: 3,
+  buttonTextTransform: 'none',
+  fontFamily: ['Red Hat Text', 'Helvetica Neue', 'Arial', 'sans-serif'],
+});
+
+function ConsoleLogo({ logoType }: { logoType?: 'large' | 'small' }) {
+  const large = logoType !== 'small';
+  return (
+    <span style={{ color: '#FFFFFF', fontWeight: 600, fontSize: large ? 18 : 14, whiteSpace: 'nowrap' }}>
+      {large ? 'GitOps Lab Console' : 'GL'}
+    </span>
+  );
+}
+
+registerAppLogo(ConsoleLogo);
+
+type Kind = 'usage' | 'health' | 'unknown';
+
+function kindOf(id: string): Kind {
+  const s = String(id).toLowerCase();
+  if (s.includes('cpu') || s.includes('mem')) return 'usage';
+  if (s.includes('pod') || s.includes('node')) return 'health';
+  return 'unknown';
+}
+
+// usage (CPU/Speicher): wenig = gruen, viel = rot; health (Pods/Nodes): 100 % = gruen
+function colorFor(kind: Kind, pct: number): string | null {
+  if (kind === 'usage') return pct < 70 ? GREEN : pct < 90 ? AMBER : RED;
+  if (kind === 'health') return pct >= 100 ? GREEN : pct >= 90 ? AMBER : RED;
+  return null;
+}
+
+function StatusChart({ id, Inner }: { id: string; Inner: React.ComponentType }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const kind = kindOf(id);
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    if (kind === 'unknown') {
+      console.info('[openshift-look] unbekannte Chart-ID, keine Faerbung:', id);
+      return;
+    }
+    const apply = () => {
+      const m = (el.textContent || '').match(/(\d+(?:[.,]\d+)?)\s*%/);
+      if (!m) return;
+      const color = colorFor(kind, parseFloat(m[1].replace(',', '.')));
+      const sector = el.querySelector('path.recharts-sector') as SVGPathElement | null;
+      if (color && sector && sector.getAttribute('fill') !== color) {
+        sector.setAttribute('fill', color);
+        sector.style.fill = color;
+      }
+    };
+    apply();
+    const mo = new MutationObserver(apply);
+    mo.observe(el, { subtree: true, childList: true, characterData: true, attributes: true, attributeFilter: ['d', 'fill'] });
+    return () => mo.disconnect();
+  }, [id, kind]);
+
+  return (
+    <div ref={ref} style={{ display: 'contents' }} data-ocp-chart={id}>
+      <Inner />
+    </div>
+  );
+}
+
+registerOverviewChartsProcessor(charts =>
+  charts.map(chart => {
+    const Inner = chart.component as React.ComponentType;
+    return { ...chart, component: () => <StatusChart id={chart.id} Inner={Inner} /> };
+  })
+);

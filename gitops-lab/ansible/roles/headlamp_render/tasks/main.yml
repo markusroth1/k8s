@@ -68,8 +68,6 @@
     GIT_CONFIG_KEY_0: http.extraHeader
     GIT_CONFIG_VALUE_0: "Authorization: Basic {{ (hl_git_user ~ ':' ~ hl_git_password) | b64encode }}"
   loop: "{{ hl_git_repos }}"
-  register: hl_push
-  failed_when: hl_push.rc != 0
-  changed_when: true
   when: hl_git_push | bool and hl_git_commit | bool
-  no_log: "{{ hl_push_no_log | default(true) }}"
+  changed_when: true
+  no_log: true

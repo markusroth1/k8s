@@ -1,0 +1,71 @@
+---
+# lab_domain kommt aus group_vars/all.yaml (oder hosts.ini), wie bei sso_render/headlamp_render.
+
+# ============================================================================
+# SCHALTER
+# ============================================================================
+# true  = KI-Demo (Ollama + Open WebUI) wird in die Git-Repos gerendert
+# false = die gerenderten Dateien werden wieder entfernt; ArgoCD löscht die Apps
+ai_enabled: false
+# true  = zusätzlich NVIDIA GPU Operator und Ollama mit GPU-Anforderung.
+# Braucht eine echte NVIDIA-GPU in der Worker-VM (PCI-Passthrough). Ohne GPU: false lassen!
+ai_gpu_enabled: false
+
+# --- Forgejo / Git (gleiche Werte wie sso_render und headlamp_render)
+ai_forgejo_inventory_host: git-01
+ai_forgejo_url: "http://{{ hostvars[ai_forgejo_inventory_host]['ansible_host'] }}:3000"
+ai_forgejo_org: gitops
+ai_git_branch: main
+ai_repo_names:
+  clusters: 03_clusters
+  argocd: 04_argocd
+ai_workdir: "{{ playbook_dir }}/../../gitops"
+ai_git_commit: true
+ai_git_push: true
+ai_git_user: "{{ forgejo_admin_user | default('git-admin') }}"
+ai_git_password: "{{ forgejo_admin_password | default('') }}"
+ai_git_author_name: ansible
+ai_git_author_email: "ansible@{{ lab_domain }}"
+
+# --- Layout in den Repos
+ai_cluster_name: cka
+ai_clusters_prefix: "{{ ai_cluster_name }}/"
+ai_argocd_apps_dir: applications
+
+# --- Namespace und Adressen
+ai_namespace: ai
+ai_webui_host: "ai.{{ lab_domain }}"
+# Service-Port von Open WebUI (nach dem Sync prüfen: kubectl -n ai get svc open-webui)
+ai_webui_svc_port: 80
+
+# --- Charts (Versionen vor dem Einsatz prüfen, siehe ANLEITUNG-AI.md)
+ai_ollama_chart_repo: https://helm.otwld.com/
+ai_ollama_chart_version: 1.98.0
+ai_webui_chart_repo: https://helm.openwebui.com/
+ai_webui_chart_version: 16.5.0
+ai_gpu_chart_repo: https://helm.ngc.nvidia.com/nvidia
+ai_gpu_chart_version: v26.7.2
+ai_gpu_namespace: gpu-operator
+
+# --- Modell (klein, läuft auch ohne GPU auf der CPU)
+# Alternativen: qwen2.5:1.5b, llama3.2:3b (braucht ca. 4 GB RAM), smollm2:1.7b
+ai_model: "llama3.2:1b"
+ai_model_keep_alive: 30m
+ai_ollama_storage_size: 10Gi
+ai_webui_storage_size: 2Gi
+# Leer = Default-StorageClass des Clusters (local-path)
+ai_storage_class: ""
+ai_ollama_resources:
+  requests: { cpu: "1", memory: 2Gi }
+  limits: { memory: 4Gi }
+
+ai_repo_dirs:
+  clusters: "{{ ai_workdir }}/{{ ai_repo_names.clusters }}"
+  argocd: "{{ ai_workdir }}/{{ ai_repo_names.argocd }}"
+
+# enabled steuert, ob die Datei gerendert (true) oder entfernt (false) wird
+ai_templates:
+  - { src: clusters/ai/certificate.yaml.j2,  repo: clusters, dest: "{{ ai_clusters_prefix }}ai/certificate.yaml",  enabled: "{{ ai_enabled | bool }}" }
+  - { src: clusters/ai/ingressroute.yaml.j2, repo: clusters, dest: "{{ ai_clusters_prefix }}ai/ingressroute.yaml", enabled: "{{ ai_enabled | bool }}" }
+  - { src: argocd/ai.yaml.j2,                repo: argocd,   dest: "{{ ai_argocd_apps_dir }}/ai.yaml",            enabled: "{{ ai_enabled | bool }}" }
+  - { src: argocd/ai-gpu.yaml.j2,            repo: argocd,   dest: "{{ ai_argocd_apps_dir }}/ai-gpu.yaml",         enabled: "{{ (ai_enabled | bool) and (ai_gpu_enabled | bool) }}" }

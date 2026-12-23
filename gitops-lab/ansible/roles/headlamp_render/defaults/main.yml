@@ -35,7 +35,7 @@ hl_chart_version: 0.42.0
 hl_plugin_name: openshift-look
 hl_plugin_dir: /headlamp/plugins
 # ServiceAccount für den Token-Login (cluster-admin, nur fürs Lab!)
-hl_admin_sa: headlamp-admin
+hl_admin_sa: headlamp-lab-admin   # NICHT headlamp-admin: so heisst schon die CRB des Helm-Charts
 hl_admin_clusterrole: cluster-admin
 
 hl_repo_dirs:

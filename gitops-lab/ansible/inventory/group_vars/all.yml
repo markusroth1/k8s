@@ -4,7 +4,7 @@ k8s_apt_series: "v1.36"
 k8s_package_version: "1.36.*"
 
 pod_network_cidr: "10.244.0.0/16"
-
+lab_domain: gitops.lab
 # Forgejo LTS-Release (Stand Sept. 2026: 15.0.x). Aktuelle Version pruefen:
 # https://codeberg.org/forgejo/forgejo/releases
 forgejo_version: "15.0.7"
